@@ -10,6 +10,7 @@ Open `index.html` in a browser. The computer must be connected to the internet.
 | ⬇️ (or S) | Brake and reverse |
 | SPACE | Jump |
 | X | Drift. Hold it in a bend while you steer. |
+| V | Change the view: first person (inside the car) or the camera behind the car |
 | H | Horn |
 | R | Put the car back on the track |
 | ESC (or the EXIT button) | Stop the race and go back to the start screen |

@@ -163,7 +163,7 @@
     <button class="big" data-level="medium">MEDIUM</button>
     <button class="big hard" data-level="hard">HARD</button>
   </div>
-  <p>⬅️ ➡️ steer &nbsp;·&nbsp; ⬆️ go &nbsp;·&nbsp; ⬇️ brake &nbsp;·&nbsp; SPACE jump &nbsp;·&nbsp; X drift &nbsp;·&nbsp; H horn &nbsp;·&nbsp; R reset &nbsp;·&nbsp; ESC exit</p>
+  <p>⬅️ ➡️ steer &nbsp;·&nbsp; ⬆️ go &nbsp;·&nbsp; ⬇️ brake &nbsp;·&nbsp; SPACE jump &nbsp;·&nbsp; X drift &nbsp;·&nbsp; V view &nbsp;·&nbsp; H horn &nbsp;·&nbsp; R reset &nbsp;·&nbsp; ESC exit</p>
 </div>
 
 <div id="stunts" class="panel hidden">
@@ -182,6 +182,7 @@
     <b>⬇️ or S</b><span>Brake and reverse</span>
     <b>SPACE</b><span>Jump</span>
     <b>X</b><span>Drift. Hold it in a bend while you steer.</span>
+    <b>V</b><span>View: change between first person (inside the car) and the camera behind the car</span>
     <b>H</b><span>Horn</span>
     <b>R</b><span>Reset: put the car back on the track</span>
     <b>ESC</b><span>Escape: stop the race and go back</span>
@@ -189,6 +190,7 @@
   <h3>GAME SETTINGS</h3>
   <label class="set"><span>Steering sensitivity</span><input type="range" id="sSens" min="0.5" max="1.5" step="0.05"><em id="sSensNum"></em></label>
   <label class="set"><span>Field of view (FOV)</span><input type="range" id="sFov" min="50" max="100" step="1"><em id="sFovNum"></em></label>
+  <label class="set"><span>First-person view</span><input type="checkbox" id="sView"><em></em></label>
   <label class="set"><span>Sound</span><input type="checkbox" id="sSound"><em></em></label>
   <div class="levels"><button id="settingsReset" class="course">RESET</button><button id="settingsDone" class="big">DONE</button></div>
 </div>

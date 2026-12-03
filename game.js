@@ -76,11 +76,12 @@
     }
   } catch (e) { /* no saved game */ }
   // The settings of the player (the SETTINGS button on the start screen). The browser keeps them.
-  const prefs = { sens: 1, fov: 65, sound: true, weather: 'clear' };
+  const prefs = { sens: 1, fov: 65, sound: true, weather: 'clear', view: 'chase' };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem('racing.prefs') || '{}')); } catch (e) {}
   prefs.sens = Math.max(0.5, Math.min(1.5, +prefs.sens || 1));
   prefs.fov = Math.max(50, Math.min(100, +prefs.fov || 65));
   prefs.sound = prefs.sound !== false;
+  if (prefs.view !== 'cockpit') prefs.view = 'chase';
   if (['clear', 'rain', 'snow', 'fog'].indexOf(prefs.weather) < 0) prefs.weather = 'clear';
   const has = (id) => save.acc.indexOf(id) >= 0;                             // true if the player has this accessory
   function storePrefs() { try { localStorage.setItem('racing.prefs', JSON.stringify(prefs)); } catch (e) {} }
@@ -2076,6 +2077,7 @@
     if (e.repeat) return;
     if (e.code === 'KeyH') sound.horn();
     if (e.code === 'KeyR' && state === 'race') resetToTrack(player);
+    if ((e.code === 'KeyV' || e.code === 'KeyC') && !e.repeat) { prefs.view = prefs.view === 'cockpit' ? 'chase' : 'cockpit'; storePrefs(); if (state === 'race') flash(prefs.view === 'cockpit' ? '\u{1F440} First person' : '\u{1F3A5} Chase view', 700); }
     if (e.code === 'Enter' && state === 'menu' && $('garage').classList.contains('hidden')) startRace('medium');
   });
   window.addEventListener('pointerdown', () => sound.wake());
@@ -2110,7 +2112,7 @@
   // The SETTINGS menu: the controls, the steering sensitivity, the field of view, and the sound.
   (function () {
     const show = () => {
-      $('sSens').value = prefs.sens; $('sFov').value = prefs.fov; $('sSound').checked = prefs.sound;
+      $('sSens').value = prefs.sens; $('sFov').value = prefs.fov; $('sSound').checked = prefs.sound; $('sView').checked = prefs.view === 'cockpit';
       $('sSensNum').textContent = Math.round(prefs.sens * 100) + '%'; $('sFovNum').textContent = Math.round(prefs.fov) + '\u00B0';
     };
     $('settingsBtn').addEventListener('click', () => { show(); $('settingsPanel').classList.remove('hidden'); });
@@ -2118,7 +2120,8 @@
     $('sSens').addEventListener('input', (e) => { prefs.sens = +e.target.value; storePrefs(); show(); });
     $('sFov').addEventListener('input', (e) => { prefs.fov = +e.target.value; camera.fov = prefs.fov; camera.updateProjectionMatrix(); storePrefs(); show(); });
     $('sSound').addEventListener('change', (e) => { prefs.sound = e.target.checked; storePrefs(); });
-    $('settingsReset').addEventListener('click', () => { prefs.sens = 1; prefs.fov = 65; prefs.sound = true; camera.fov = 65; camera.updateProjectionMatrix(); storePrefs(); show(); });
+    $('sView').addEventListener('change', (e) => { prefs.view = e.target.checked ? 'cockpit' : 'chase'; storePrefs(); });
+    $('settingsReset').addEventListener('click', () => { prefs.sens = 1; prefs.fov = 65; prefs.sound = true; prefs.view = 'chase'; camera.fov = 65; camera.updateProjectionMatrix(); storePrefs(); show(); });
   })();
   const leave = () => { if (STUNT) location.hash = 'stunts'; location.reload(); };
   $('exitBtn').addEventListener('click', leave);
@@ -2804,7 +2807,86 @@
 
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   let camReady = false;
+  // FIRST-PERSON VIEW (key V): the inside of the car, with the steering wheel, the screen and the windshield.
+  const cockpit = (function () {
+    const g = new THREE.Group(), dark = mat('#17181d', { flatShading: false, roughness: 0.7 }), grey = mat('#2b2e36', { flatShading: false, roughness: 0.5 });
+    const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || dark); b.position.set(x, y, z); g.add(b); return b; };
+    box(1.9, 0.34, 0.5, 0, 0.72, 0.85);                                          // the dashboard
+    box(1.9, 0.05, 0.62, 0, 0.9, 0.9, grey);                                     // the top of the dashboard
+    const hood = box(1.7, 0.1, 1.5, 0, 0.74, 1.9, new THREE.MeshPhysicalMaterial({ color: color('car.color'), roughness: 0.3, metalness: 0.5, clearcoat: 1 }));
+    hood.rotation.x = 0.05;
+    for (const sx of [-1, 1]) {
+      const pillar = box(0.09, 1.1, 0.09, sx * 0.93, 1.33, 0.7);               // the two sides of the windshield
+      pillar.rotation.x = 0.62; pillar.rotation.z = sx * 0.1;
+      box(0.1, 0.5, 1.7, sx * 0.97, 0.66, 0);                                    // the doors
+      const mirror = box(0.24, 0.14, 0.05, sx * 1.12, 0.98, 0.75, grey);         // the side mirrors
+      mirror.rotation.y = sx * 0.3;
+    }
+    box(1.95, 0.1, 0.5, 0, 1.76, 0.36);                                          // the top of the windshield
+    box(0.3, 0.09, 0.04, 0, 1.63, 0.5, grey);                                     // the mirror in the centre
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.95), new THREE.MeshBasicMaterial({ color: '#9fd4ff', transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }));
+    glass.position.set(0, 1.33, 0.72); glass.rotation.x = 0.62; g.add(glass);
+    // The steering wheel.
+    const column = new THREE.Group(), wheel = new THREE.Group();
+    column.position.set(0, 0.92, 0.52); column.rotation.x = 0.38;
+    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 10, 30), dark));
+    for (const a of [0, 2.1, -2.1]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.19, 0.025), grey); sp.position.set(Math.sin(a) * 0.095, -Math.cos(a) * 0.095, 0); sp.rotation.z = a; wheel.add(sp); }
+    wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16).rotateX(Math.PI / 2), grey));
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.06), mat('#ffd21f')); mark.position.y = 0.19; wheel.add(mark);
+    column.add(wheel);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 10).rotateX(Math.PI / 2), dark); stem.position.z = 0.15; column.add(stem);
+    g.add(column);
+    // The screen on the dashboard: it shows the speed, the lap, the position and the health.
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+    const c2 = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.23), new THREE.MeshBasicMaterial({ map: tex }));
+    screen.position.set(-0.52, 1.03, 0.66); screen.rotation.y = Math.PI + 0.25; g.add(screen);
+    box(0.5, 0.27, 0.03, -0.52, 1.03, 0.68, grey).rotation.y = 0.25;
+    g.visible = false;
+    scene.add(g);
+    let tick = 0;
+    return {
+      get on() { return prefs.view === 'cockpit' && !player.dead && state !== 'menu'; },
+      update() {
+        const on = this.on;
+        g.visible = on;
+        player.mesh.visible = !on;
+        if (!on) return;
+        g.position.set(player.x, player.y, player.z);
+        g.rotation.y = player.h;
+        g.scale.setScalar(player.size);
+        wheel.rotation.z = -(player.steerVis || 0) * 1.8;
+        if (tick++ % 6) return;
+        c2.fillStyle = '#06121c'; c2.fillRect(0, 0, 256, 128);
+        c2.fillStyle = '#35e0ff'; c2.font = 'bold 54px sans-serif'; c2.textAlign = 'center';
+        c2.fillText(Math.round(Math.abs(player.speed) * 2) + '', 100, 60);
+        c2.font = 'bold 18px sans-serif'; c2.fillText('mph', 185, 58);
+        c2.fillStyle = '#ffffff'; c2.font = 'bold 15px sans-serif';
+        c2.fillText(($('lap').textContent + '  ' + $('place').textContent).replace(/[^\x20-\x7E]/g, '').trim().slice(0, 30), 128, 88);
+        const hp = Math.max(0, Math.min(1, player.health / (HEALTH || 100)));
+        c2.fillStyle = '#243240'; c2.fillRect(28, 100, 200, 14);
+        c2.fillStyle = hp > 0.6 ? '#4fe07a' : hp > 0.3 ? '#ffd84a' : '#ff4a4a'; c2.fillRect(28, 100, 200 * hp, 14);
+        tex.needsUpdate = true;
+      },
+    };
+  })();
+
   function updateCamera(dt) {
+    cockpit.update();
+    if (cockpit.on) {
+      // The eyes of the driver.
+      const s = player.size, fx = Math.sin(player.h), fz = Math.cos(player.h), frac = Math.max(0, Math.min(1, player.speed / WORLD_MAX));
+      camera.position.set(player.x - fx * 0.12 * s, player.y + 1.32 * s, player.z - fz * 0.12 * s);
+      if (shake > 0) { camera.position.y += (rand() - 0.5) * shake * 0.3; shake = Math.max(0, shake - dt * 1.1); }
+      camLook.set(player.x + fx * 12, player.y + 1.2 * s, player.z + fz * 12);
+      camera.lookAt(camLook);
+      camPos.copy(camera.position); camReady = false;
+      camera.near = 0.2;
+      camera.fov += (prefs.fov + 8 + frac * 5 - camera.fov) * Math.min(1, dt * 6);
+      camera.updateProjectionMatrix();
+      return;
+    }
+    camera.near = 0.5;
     // The camera looks along the direction of movement, so in a drift the player sees the car at an angle.
     const ch = player.isAI || player.vh === undefined ? player.h : player.vh;
     const fx = Math.sin(ch), fz = Math.cos(ch);
@@ -2916,5 +2998,5 @@
   requestAnimationFrame(frame);
 
   // For testing only.
-  window.__game = { prefs, shop, WX, WEATHER, save, stunt, px, pz, tx, tz, nx, nz, debris, explode, dealer, ramps, shot(car, dx, dy, dz) { camera.position.set(car.x + dx, car.y + dy, car.z + dz); camera.lookAt(car.x, car.y + 0.6, car.z); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.8); }, smoke, addDamage, totalDamage, get crowdSize() { return crowdSize; }, garage, minimap, courses, courseIndex, sound, cars, player, keys, S, problems, camera, get WORLD_MAX() { return WORLD_MAX; }, get traits() { return { carSize, WORLD_MAX, ACCEL, BRAKE, TURN, JUMP }; }, get state() { return state; }, step: update };
+  window.__game = { cockpit, renderNow() { updateCamera(1 / 60); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.8); }, prefs, shop, WX, WEATHER, save, stunt, px, pz, tx, tz, nx, nz, debris, explode, dealer, ramps, shot(car, dx, dy, dz) { camera.position.set(car.x + dx, car.y + dy, car.z + dz); camera.lookAt(car.x, car.y + 0.6, car.z); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.8); }, smoke, addDamage, totalDamage, get crowdSize() { return crowdSize; }, garage, minimap, courses, courseIndex, sound, cars, player, keys, S, problems, camera, get WORLD_MAX() { return WORLD_MAX; }, get traits() { return { carSize, WORLD_MAX, ACCEL, BRAKE, TURN, JUMP }; }, get state() { return state; }, step: update };
 })();
