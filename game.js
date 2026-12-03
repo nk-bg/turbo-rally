@@ -316,7 +316,7 @@
   const ground = new THREE.Mesh(new THREE.CircleGeometry(GROUND_R, 64), mat(groundColor));
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
-  if (WEATHER === 'fog') scene.fog = new THREE.Fog(skyColor, 12, 140);
+  if (WEATHER === 'fog') scene.fog = new THREE.Fog(skyColor, 12, has('lights') ? 340 : 140);
   else if (WEATHER !== 'clear') scene.fog = new THREE.Fog(skyColor, 40, WEATHER === 'snow' ? 420 : 520);
   else if (S.world.fog) scene.fog = new THREE.Fog(skyColor, R * 1.2, R * 5 + 300);
 
@@ -1237,6 +1237,95 @@
     return g;
   }
 
+  // ───── The accessories from the parts shop, on the player's car ─────
+  // Call this immediately after buildCar(), before the car gets its size and position.
+  function fitParts(g) {
+    if (!save.acc.length) return g;
+    const d = g.userData.dims, body = g.userData.body;
+    g.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster();
+    // The height of the body surface at a point (x, z).
+    const top = (x, z, other) => {
+      ray.set(new THREE.Vector3(x, 6, z), new THREE.Vector3(0, -1, 0));
+      const hit = ray.intersectObject(body, true)[0];
+      return hit ? hit.point.y : other;
+    };
+    const P = (c, extra) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.35, metalness: 0.6 }, extra));
+    const chrome = P('#d9dde2', { roughness: 0.15, metalness: 1 }), carbon = P('#15171c', { metalness: 0.4 });
+    for (const w of g.userData.wheels) {
+      const side = w.pivot.position.x > 0 ? 1 : -1, face = side * 0.17;
+      const ringOn = (radius, c) => { const m = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.03, 8, 28), new THREE.MeshBasicMaterial({ color: c })); m.rotation.y = Math.PI / 2; m.position.x = face; w.spin.add(m); };
+      if (has('rain')) ringOn(w.r * 0.93, '#2a9dff');                                  // rain tyres: a blue line on each tyre
+      if (has('drift')) ringOn(w.r * 0.79, '#ff2a2a');                                 // drift tyres: a red line
+      if (has('snow')) {                                                                // snow tyres: a white line and metal studs
+        ringOn(w.r * 0.86, '#ffffff');
+        for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, st = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.05), chrome); st.position.set(0, Math.cos(a) * (w.r + 0.01), Math.sin(a) * (w.r + 0.01)); st.rotation.x = a; w.spin.add(st); }
+      }
+      if (has('brakes')) {                                                              // racing brakes: a red brake disc
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(w.r * 0.52, w.r * 0.52, 0.04, 22), P('#e01b1b', { metalness: 0.3 }));
+        disc.rotation.z = Math.PI / 2; disc.position.x = side * 0.185; w.spin.add(disc);
+      }
+      if (has('susp')) {                                                                // sport suspension: red springs
+        const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 10), P('#ff2a2a', { metalness: 0.3 }));
+        spring.position.set(w.pivot.position.x * 0.72, w.r + 0.3, w.pivot.position.z); g.add(spring);
+      }
+    }
+    if (has('susp')) body.position.y += 0.1;                                            // the body is higher
+    if (has('turbo')) {                                                                 // turbo: an air scoop on the hood
+      const z = d.frontZ * 0.5, y = top(0, z, 0.75);
+      const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.7), carbon);
+      scoop.position.set(0, y + 0.06, z); body.add(scoop);
+      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.09, 0.05), chrome);
+      mouth.position.set(0, y + 0.08, z + 0.35); body.add(mouth);
+    }
+    if (has('engine')) {                                                                // race engine: two large exhaust pipes
+      for (const x of [-0.32, 0.32]) {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.6, 14), chrome);
+        pipe.rotation.x = Math.PI / 2; pipe.position.set(x, 0.42, d.rearZ - 0.12); body.add(pipe);
+        const glow = new THREE.Mesh(new THREE.CircleGeometry(0.085, 14), new THREE.MeshBasicMaterial({ color: '#ff7a1a' }));
+        glow.rotation.y = Math.PI; glow.position.set(x, 0.42, d.rearZ - 0.425); body.add(glow);
+      }
+    }
+    if (has('cage')) {                                                                  // roll cage: a yellow bar above the roof
+      const z = -0.35, y = top(0, z, 1.15), R = d.width * 0.36, yellow = P('#ffd21f', { metalness: 0.2 });
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(R, 0.055, 8, 22, Math.PI), yellow);
+      hoop.position.set(0, y - R + 0.2, z); body.add(hoop);
+      for (const x of [-1, 1]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.9, 8), yellow); leg.rotation.x = -0.9; leg.position.set(x * R * 0.8, y - 0.18, z - 0.4); body.add(leg); }
+    }
+    if (has('nitro')) {                                                                 // nitro: two blue bottles at the rear
+      const z = d.rearZ + 0.75, y = top(0.25, z, 0.85);
+      for (const x of [-0.25, 0.25]) {
+        const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.55, 14), P('#1f6dff', { metalness: 0.5 }));
+        bottle.rotation.x = Math.PI / 2; bottle.position.set(x, y + 0.13, z); body.add(bottle);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.12, 10), chrome);
+        cap.rotation.x = Math.PI / 2; cap.position.set(x, y + 0.13, z + 0.33); body.add(cap);
+      }
+    }
+    if (has('wing')) {                                                                  // racing wing: a large wing at the rear
+      const z = d.rearZ + 0.2, y = top(0, d.rearZ + 0.5, 0.85) + 0.38, w = d.width * 1.08;
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 0.5), carbon);
+      plate.position.set(0, y, z); plate.rotation.x = -0.14; body.add(plate);
+      for (const x of [-1, 1]) {
+        const end = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.56), P('#e01b1b', { metalness: 0.3 })); end.position.set(x * w / 2, y, z); body.add(end);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.14), carbon); post.position.set(x * w * 0.28, y - 0.21, z + 0.1); body.add(post);
+      }
+    }
+    if (has('bar')) {                                                                   // bull bar: a steel bar at the front
+      const z = d.frontZ + 0.1, w = d.width * 0.8;
+      for (const y of [0.32, 0.6]) { const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, w, 10), chrome); tube.rotation.z = Math.PI / 2; tube.position.set(0, y, z); body.add(tube); }
+      for (const x of [-1, 1]) { const up = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 10), chrome); up.position.set(x * w * 0.3, 0.46, z); body.add(up); }
+    }
+    if (has('lights')) {                                                                // fog lights: two yellow lamps at the front
+      for (const x of [-1, 1]) { const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), new THREE.MeshBasicMaterial({ color: '#fff27a' })); lamp.position.set(x * d.width * 0.28, 0.46, d.frontZ + (has('bar') ? 0.16 : 0.02)); body.add(lamp); }
+    }
+    if (has('neon')) {                                                                  // neon lights below the car
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(d.width * 1.25, (d.frontZ - d.rearZ) * 1.05), new THREE.MeshBasicMaterial({ color: '#19f0ff', transparent: true, opacity: 0.55, depthWrite: false }));
+      glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.07, (d.frontZ + d.rearZ) / 2); g.add(glow);
+      const lamp = new THREE.PointLight('#19f0ff', 14, 7); lamp.position.set(0, 0.3, 0); g.add(lamp);
+    }
+    return g;
+  }
+
   // ───── Damage ─────
   // car.dmg has four values from 0 (no damage) to 1: front, rear, xp (the side at +x) and xn (the side at -x).
   // This function bends the body: a crash at the front pushes the nose in and wrinkles the hood. A crash at the side makes a dent.
@@ -1287,7 +1376,7 @@
   function addDamage(car, zone, impact) {
     const shown = Math.abs(impact) * 2;                                      // the speed as the speed display shows it
     if (shown < 6 || state !== 'race' || car.dead) return;
-    const loss = healthLoss(shown) * (car === player && has('cage') ? 0.6 : 1);   // the roll cage protects the car
+    const loss = healthLoss(shown) * (car === player && has('cage') ? 0.6 : 1) * (car === player && has('bar') ? 0.7 : 1);   // the roll cage protects the car
     car.dmg[zone] = Math.min(1, car.dmg[zone] + loss / 70);                  // the dent is also larger after a faster crash
     car.crashes++;
     car.health = Math.max(0, car.health - loss);
@@ -1499,7 +1588,8 @@
     WORLD_MAX *= WX.top * (has('turbo') ? 1.08 : 1) * (has('engine') ? 1.15 : 1);
     ACCEL *= WX.acc * (has('turbo') ? 1.25 : 1) * (has('engine') ? 1.1 : 1);
     BRAKE *= WX.brk * (has('brakes') ? 1.35 : 1);
-    TURN *= WX.turn;
+    TURN *= WX.turn * (has('wing') ? 1.12 : 1);
+    JUMP *= has('susp') ? 1.3 : 1;
   }
   readCarTraits();
   // The other racers use the values from settings.js, not the garage values.
@@ -1517,6 +1607,7 @@
   const cars = [];
   function addCar(opts) {
     const mesh = buildCar(opts.shape, opts.color, opts.stripe, opts.wheel, opts.spoiler);
+    if (opts.isPlayer) fitParts(mesh);
     mesh.scale.setScalar(opts.size);
     scene.add(mesh);
     const shadow = new THREE.Mesh(shadowGeo, shadowMat);
@@ -2141,6 +2232,12 @@
     { id: 'turbo', icon: '\u{1F300}', name: 'Turbo', price: 150, text: 'Top speed +8%. Acceleration +25%.' },
     { id: 'engine', icon: '⚙️', name: 'Race engine', price: 300, text: 'Top speed +15%. Acceleration +10%.' },
     { id: 'cage', icon: '\u{1F6E1}️', name: 'Roll cage', price: 100, text: 'A crash removes 40% less health.' },
+    { id: 'wing', icon: '\u{1FA81}', name: 'Racing wing', price: 70, text: 'A large wing at the rear. Steering +12%.' },
+    { id: 'susp', icon: '\u{1F9F2}', name: 'Sport suspension', price: 90, text: 'Red springs. The car jumps 30% higher.' },
+    { id: 'drift', icon: '\u{1F4A8}', name: 'Drift tyres', price: 90, text: 'A drift does not make the car slower.' },
+    { id: 'bar', icon: '\u{1F9BE}', name: 'Bull bar', price: 120, text: 'A steel bar at the front. A crash removes 30% less health.' },
+    { id: 'lights', icon: '\u{1F4A1}', name: 'Fog lights', price: 40, text: 'You can see much farther in the fog.' },
+    { id: 'neon', icon: '\u2728', name: 'Neon lights', price: 50, text: 'Blue light below the car. It only looks good.' },
     { id: 'nitro', icon: '\u{1F680}', name: 'Nitro tank', price: 80, text: 'Each boost pad pushes the car for a longer time.' },
   ];
   const shop = (function () {
@@ -2189,7 +2286,7 @@
       readCarTraits();
       const shape = playerShape();
       scene.remove(player.mesh);
-      player.mesh = buildCar(shape, color('car.color'), color('car.stripeColor'), color('car.wheelColor'), S.car.spoiler);
+      player.mesh = fitParts(buildCar(shape, color('car.color'), color('car.stripeColor'), color('car.wheelColor'), S.car.spoiler));
       player.mesh.scale.setScalar(carSize);
       scene.add(player.mesh);
       // All the cars have the same size as the player's car, so that the race is fair.
@@ -2540,7 +2637,7 @@
     let slip = angleDiff(car.h, car.vh);
     if (Math.abs(slip) > 0.7) { car.vh = car.h - Math.sign(slip) * 0.7; slip = Math.sign(slip) * 0.7; }
     car.slip = Math.abs(slip);
-    if (drifting) car.speed -= car.speed * 0.1 * car.slip * dt;
+    if (drifting && !has('drift')) car.speed -= car.speed * 0.1 * car.slip * dt;   // with drift tyres, a drift does not decrease the speed
     car.steerVis = car.steerIn;
     if (keys.jump && grounded && JUMP > 0) { car.vy = 4 + JUMP * 1.6; car.y = 0.02; sound.jump(); }
   }

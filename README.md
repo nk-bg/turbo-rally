@@ -38,7 +38,8 @@ On the start screen, select Clear, Rain, Snow or Fog.
 
 ## Parts shop
 On the start screen, push PARTS SHOP (bottom centre). Buy accessories with race tokens. They stay on each car that you drive.
-Rain tyres, snow tyres, racing brake pads, turbo, race engine, roll cage, nitro tank.
+Rain tyres, snow tyres, drift tyres, racing brake pads, turbo, race engine, roll cage, bull bar, racing wing, sport suspension, fog lights, neon lights, nitro tank.
+You can see each part on your car.
 
 ## Stunts
 On the start screen, push STUNTS (bottom right). There are 20 different stunts. A stunt opens when the stunt before it is complete.
