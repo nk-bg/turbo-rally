@@ -168,8 +168,8 @@
   const WEATHER = STUNT ? 'clear' : prefs.weather;
   const WX = (function () {
     const w = { slip: 18, turn: 1, brk: 1, top: 1, acc: 1, rival: 1 };
-    if (WEATHER === 'rain') Object.assign(w, has('rain') ? { slip: 14, brk: 0.95 } : { slip: 4.5, turn: 0.92, brk: 0.6, top: 0.95, acc: 0.85 }, { rival: 0.92 });
-    if (WEATHER === 'snow') Object.assign(w, has('snow') ? { slip: 12, brk: 0.9, top: 0.95, acc: 0.95 } : { slip: 6, turn: 0.85, brk: 0.55, top: 0.72, acc: 0.65 }, { rival: 0.8 });
+    if (WEATHER === 'rain') Object.assign(w, has('rain') ? { slip: 14, brk: 0.95 } : { slip: 2.4, turn: 0.88, brk: 0.45, top: 0.93, acc: 0.8 }, { rival: 0.88 });
+    if (WEATHER === 'snow') Object.assign(w, has('snow') ? { slip: 12, brk: 0.9, top: 0.95, acc: 0.95 } : { slip: 4.5, turn: 0.82, brk: 0.5, top: 0.7, acc: 0.45 }, { rival: 0.74 });
     return w;
   })();
   if (WEATHER !== 'clear') skyColor.lerp(new THREE.Color(WEATHER === 'snow' ? '#cfd6de' : WEATHER === 'fog' ? '#b9bec4' : '#5d6672'), 0.78);
@@ -278,24 +278,27 @@
   }
   const flat = (c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
   const roadColor = color('track.roadColor');
+  if (WEATHER === 'snow') roadColor.lerp(new THREE.Color('#f4f7fa'), 0.85);     // snow covers the track
+  if (WEATHER === 'rain') roadColor.multiplyScalar(0.62);                       // a wet track is darker
   const lineColor = color('track.lineColor');
   // A dirt track has no smooth road: it has a rough dirt surface with small stones and wheel marks.
   const SURFACE = pick('track.surface', ['road', 'dirt', 'sand']);
   const SAND = SURFACE === 'sand', DIRT = SURFACE !== 'road';   // DIRT = a loose surface (dirt or sand)
   if (DIRT) {
-    const tex = canvasTexture(256, 256, (c) => {
-      c.fillStyle = '#e9e9e9'; c.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 2600; i++) {
+    const tex = canvasTexture(512, 512, (c) => {
+      c.fillStyle = '#e9e9e9'; c.fillRect(0, 0, 512, 512);
+      try { c.filter = 'blur(1.2px)'; } catch (e) { /* an old browser: no blur */ }
+      for (let i = 0; i < 7000; i++) {                                           // small round stones, not squares
         const v = (SAND ? 205 : 150) + Math.floor(rand() * (SAND ? 50 : 105));
         c.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-        const r = 1 + rand() * 3.5;
-        c.fillRect(rand() * 256, rand() * 256, r, r);
+        c.beginPath(); c.arc(rand() * 512, rand() * 512, 0.8 + rand() * 2.6, 0, 6.3); c.fill();
       }
       c.globalAlpha = SAND ? 0.1 : 0.22; c.fillStyle = '#5a5a5a';
-      for (let i = 0; i < 7; i++) c.fillRect(20 + rand() * 216, 0, 5 + rand() * 6, 256);   // wheel marks
-      if (SAND) for (let y = 0; y < 256; y += 16) c.fillRect(0, y + rand() * 6, 256, 2);   // ripples from the wind
+      for (let i = 0; i < 7; i++) c.fillRect(40 + rand() * 432, 0, 10 + rand() * 12, 512);   // wheel marks
+      if (SAND) for (let y = 0; y < 512; y += 32) c.fillRect(0, y + rand() * 12, 512, 4);    // ripples from the wind
     });
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
     ribbon(-HW, HW, 0.03, new THREE.MeshBasicMaterial({ color: roadColor, map: tex, side: THREE.DoubleSide }));
     // Low dirt banks at the two edges.
     const bank = flat(new THREE.Color(roadColor).multiplyScalar(SAND ? 0.86 : 0.72));
@@ -2809,56 +2812,180 @@
   let camReady = false;
   // FIRST-PERSON VIEW (key V): the inside of the car, with the steering wheel, the screen and the windshield.
   const cockpit = (function () {
-    const g = new THREE.Group(), dark = mat('#17181d', { flatShading: false, roughness: 0.7 }), grey = mat('#2b2e36', { flatShading: false, roughness: 0.5 });
-    const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || dark); b.position.set(x, y, z); g.add(b); return b; };
-    box(1.9, 0.34, 0.5, 0, 0.72, 0.85);                                          // the dashboard
-    box(1.9, 0.05, 0.62, 0, 0.9, 0.9, grey);                                     // the top of the dashboard
-    const hood = box(1.7, 0.1, 1.5, 0, 0.74, 1.9, new THREE.MeshPhysicalMaterial({ color: color('car.color'), roughness: 0.3, metalness: 0.5, clearcoat: 1 }));
-    hood.rotation.x = 0.05;
-    for (const sx of [-1, 1]) {
-      const pillar = box(0.09, 1.1, 0.09, sx * 0.93, 1.33, 0.7);               // the two sides of the windshield
-      pillar.rotation.x = 0.62; pillar.rotation.z = sx * 0.1;
-      box(0.1, 0.5, 1.7, sx * 0.97, 0.66, 0);                                    // the doors
-      const mirror = box(0.24, 0.14, 0.05, sx * 1.12, 0.98, 0.75, grey);         // the side mirrors
-      mirror.rotation.y = sx * 0.3;
-    }
-    box(1.95, 0.1, 0.5, 0, 1.76, 0.36);                                          // the top of the windshield
-    box(0.3, 0.09, 0.04, 0, 1.63, 0.5, grey);                                     // the mirror in the centre
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.95), new THREE.MeshBasicMaterial({ color: '#9fd4ff', transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }));
-    glass.position.set(0, 1.33, 0.72); glass.rotation.x = 0.62; g.add(glass);
-    // The steering wheel.
-    const column = new THREE.Group(), wheel = new THREE.Group();
-    column.position.set(0, 0.92, 0.52); column.rotation.x = 0.38;
-    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 10, 30), dark));
-    for (const a of [0, 2.1, -2.1]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.19, 0.025), grey); sp.position.set(Math.sin(a) * 0.095, -Math.cos(a) * 0.095, 0); sp.rotation.z = a; wheel.add(sp); }
-    wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16).rotateX(Math.PI / 2), grey));
-    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.06), mat('#ffd21f')); mark.position.y = 0.19; wheel.add(mark);
-    column.add(wheel);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 10).rotateX(Math.PI / 2), dark); stem.position.z = 0.15; column.add(stem);
-    g.add(column);
-    // The screen on the dashboard: it shows the speed, the lap, the position and the health.
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
-    const c2 = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.23), new THREE.MeshBasicMaterial({ map: tex }));
-    screen.position.set(-0.52, 1.03, 0.66); screen.rotation.y = Math.PI + 0.25; g.add(screen);
-    box(0.5, 0.27, 0.03, -0.52, 1.03, 0.68, grey).rotation.y = 0.25;
+    // Each type of car has its own cockpit.
+    const BASE = { eye: 1.32, roof: 'closed', dash: '#17181d', trim: '#2b2e36', accent: '#ffd21f', wheel: 'round', screen: 'side', hood: [1.7, 1.5, 0.74], dashW: 1.9 };
+    const SPORT = { eye: 1.26, accent: '#e01b1b', hood: [1.75, 1.6, 0.7] };
+    const ELECTRIC = { roof: 'glass', dash: '#e4e7eb', trim: '#bfc5ce', accent: '#35c2ff', wheel: 'yoke', screen: 'big', hood: [1.7, 1.15, 0.74] };
+    const STYLES = {
+      racer: {}, gt: SPORT, wedge: SPORT, speedster: SPORT,
+      hyper: { eye: 1.2, dash: '#0e0f12', trim: '#23262d', accent: '#ff7a1a', wheel: 'flat', screen: 'cluster', hood: [1.85, 1.3, 0.66] },
+      esedan: ELECTRIC, esuv: Object.assign({}, ELECTRIC, { eye: 1.48, hood: [1.8, 1.3, 0.9] }),
+      buggy: { eye: 1.46, roof: 'cage', accent: '#ff7a1a', hood: [1.1, 0.9, 0.82], wheels: [1.0, 0.48, 1.55, 0.48] },
+      stock: { roof: 'closed', bars: true, gauges: true, hood: [1.85, 1.9, 0.78] },
+      formula: { eye: 1.05, roof: 'halo', wheel: 'f1', screen: 'wheel', hood: [0.5, 2.3, 0.6], dashW: 0.95, wheels: [0.98, 0.37, 1.95, 0.36] },
+      truck: { eye: 1.62, hood: [1.9, 1.9, 1.0] },
+      rocket: { hood: [0.8, 2.2, 0.76], accent: '#35c2ff' },
+    };
+    const g = new THREE.Group();
     g.visible = false;
     scene.add(g);
-    let tick = 0;
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+    const c2 = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
+    let wheel = null, built = '', st = BASE, tick = 0, hands = [];
+    const UP = new THREE.Vector3(0, 1, 0), hp3 = new THREE.Vector3(), dir3 = new THREE.Vector3();
+
+    function build(shape) {
+      built = shape + '|' + S.car.color;
+      st = Object.assign({}, BASE, STYLES[shape] || {});
+      g.clear();
+      const dark = mat(st.dash, { flatShading: false, roughness: 0.7 }), grey = mat(st.trim, { flatShading: false, roughness: 0.5 });
+      const black = mat('#17181d', { flatShading: false, roughness: 0.7 }), accent = mat(st.accent, { flatShading: false, roughness: 0.5 });
+      const paint = new THREE.MeshPhysicalMaterial({ color: color('car.color'), roughness: 0.3, metalness: 0.5, clearcoat: 1, envMap: carEnvMap(), envMapIntensity: 0.45 });
+      const f = new THREE.Group();                                               // the parts that are at the height of the eyes
+      f.position.y = st.eye - 1.32;
+      g.add(f);
+      const box = (w, h, d, x, y, z, m, to) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || dark); q.position.set(x, y, z); (to || f).add(q); return q; };
+      // A tube between two points.
+      const tube = (x1, y1, z1, x2, y2, z2, r, m) => {
+        const p1 = new THREE.Vector3(x1, y1, z1), p2 = new THREE.Vector3(x2, y2, z2), q = new THREE.Mesh(new THREE.CylinderGeometry(r, r, p1.distanceTo(p2), 10), m);
+        q.position.copy(p1).add(p2).multiplyScalar(0.5);
+        q.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
+        f.add(q); return q;
+      };
+      const W = st.dashW;
+      box(W, 0.3, 0.5, 0, 0.66, 0.88);                                           // the dashboard, with a round top
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, W, 28).rotateZ(Math.PI / 2), grey);
+      top.scale.set(1, 0.42, 1); top.position.set(0, 0.8, 0.9); f.add(top);
+      box(W, 0.025, 0.03, 0, 0.93, 0.6, accent);                                 // a line in the colour of the car type
+      // The hood (or the nose of a formula car), in the colour of the car.
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 20), paint);  // a smooth, round hood
+      hood.scale.set(st.hood[0] / 2, 0.11, st.hood[1] * 0.62); hood.position.set(0, st.hood[2] - 0.12, 1.05 + st.hood[1] / 2); g.add(hood);
+      if (st.wheels) for (const sx of [-1, 1]) {                                 // the front wheels that the driver can see
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(st.wheels[1], st.wheels[1], st.wheels[3], 20).rotateZ(Math.PI / 2), mat('#111214', { flatShading: false, roughness: 0.9 }));
+        t.position.set(sx * st.wheels[0], st.wheels[1], st.wheels[2]); g.add(t);
+      }
+      if (st.roof === 'closed' || st.roof === 'glass') {
+        const thin = st.roof === 'glass';
+        for (const sx of [-1, 1]) {
+          tube(sx * 0.95, 0.86, 1.04, sx * 0.86, 1.8, 0.36, thin ? 0.035 : 0.055, black);                 // the two sides of the windshield
+          box(0.1, 0.5, 1.7, sx * 0.97, 0.66, 0);                                // the doors
+          box(0.24, 0.14, 0.05, sx * 1.12, 0.98, 0.75, grey).rotation.y = sx * 0.3;   // the side mirrors
+          if (st.bars) { tube(sx * 0.86, 0.9, 0.98, sx * 0.8, 1.72, 0.42, 0.04, accent); }   // the roll cage of a stock car
+        }
+        box(1.95, thin ? 0.04 : 0.1, thin ? 0.12 : 0.5, 0, 1.76, thin ? 0.42 : 0.36, black);              // the top of the windshield
+        if (st.bars) tube(-0.8, 1.7, 0.42, 0.8, 1.7, 0.42, 0.04, accent);
+        box(0.3, 0.09, 0.04, 0, 1.63, 0.5, grey);                                // the mirror in the centre
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.95), new THREE.MeshBasicMaterial({ color: '#9fd4ff', transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }));
+        glass.position.set(0, 1.33, 0.72); glass.rotation.x = 0.62; f.add(glass);
+        if (thin) {                                                              // the glass roof of an electric car
+          const roof = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.4), new THREE.MeshBasicMaterial({ color: '#16324a', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+          roof.rotation.x = Math.PI / 2; roof.position.set(0, 1.8, -0.3); f.add(roof);
+        }
+      } else if (st.roof === 'cage') {                                           // a buggy: steel tubes, no glass, no doors
+        const steel = mat('#2a2c31', { flatShading: false, roughness: 0.4, metalness: 0.7 });
+        for (const sx of [-1, 1]) {
+          tube(sx * 0.9, 0.85, 0.98, sx * 0.85, 1.78, 0.4, 0.045, accent);
+          tube(sx * 0.85, 1.78, 0.4, sx * 0.85, 1.78, -0.9, 0.045, accent);
+          tube(sx * 0.95, 0.62, 0.95, sx * 0.95, 0.62, -0.8, 0.04, steel);
+          tube(sx * 0.9, 0.85, 0.98, sx * 0.95, 0.62, 0.3, 0.035, steel);
+        }
+        tube(-0.85, 1.78, 0.4, 0.85, 1.78, 0.4, 0.045, accent);
+      } else if (st.roof === 'halo') {                                           // a formula car: an open cockpit with a halo bar
+        for (const sx of [-1, 1]) {
+          box(0.12, 0.3, 1.8, sx * 0.52, 0.84, 0.1, paint);                      // the low sides of the cockpit
+          box(0.16, 0.09, 0.04, sx * 0.72, 1.12, 0.8, grey);                     // small mirrors
+          tube(sx * 0.52, 0.98, 0.8, sx * 0.72, 1.1, 0.8, 0.015, black);
+        }
+        box(0.05, 0.42, 0.06, 0, 1.25, 0.95, black);                             // the centre bar of the halo
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.04, 8, 26, Math.PI), black);
+        halo.rotation.x = Math.PI / 2; halo.position.set(0, 1.47, 0.38); f.add(halo);
+        box(2.0, 0.05, 0.35, 0, 0.32, 3.55, paint, g);                           // the front wing
+        for (const sx of [-1, 1]) box(0.05, 0.22, 0.4, sx * 1.0, 0.4, 3.55, black, g);
+      }
+      if (st.gauges) for (const x of [0.5, 0.74]) {                              // the round dials of a stock car
+        const rim = new THREE.Mesh(new THREE.CircleGeometry(0.1, 20), new THREE.MeshBasicMaterial({ color: '#f1f1f1' })); rim.position.set(x, 1.02, 0.6); rim.rotation.y = Math.PI; f.add(rim);
+        const face = new THREE.Mesh(new THREE.CircleGeometry(0.085, 20), new THREE.MeshBasicMaterial({ color: '#111' })); face.position.set(x, 1.02, 0.598); face.rotation.y = Math.PI; f.add(face);
+        const hand = new THREE.Mesh(new THREE.PlaneGeometry(0.012, 0.075), new THREE.MeshBasicMaterial({ color: '#ff3b3b', side: THREE.DoubleSide })); hand.position.set(x + 0.02, 1.04, 0.596); hand.rotation.z = 0.7; f.add(hand);
+      }
+      // The steering wheel. Each type of car has a different wheel.
+      const column = new THREE.Group();
+      wheel = new THREE.Group();
+      column.position.set(0, 0.92, 0.52); column.rotation.x = 0.38;
+      const hub = () => wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16).rotateX(Math.PI / 2), grey));
+      const wb = (w, h, x, y, m, rz) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), m); q.position.set(x, y, 0); q.rotation.z = rz || 0; wheel.add(q); return q; };
+      if (st.wheel === 'yoke') {                                                 // electric car: a yoke
+        wb(0.34, 0.06, 0, 0, black); wb(0.06, 0.2, -0.17, 0.03, black); wb(0.06, 0.2, 0.17, 0.03, black); hub();
+      } else if (st.wheel === 'f1') {                                            // formula car: a small wheel with buttons and a screen
+        wb(0.34, 0.2, 0, 0, black); wb(0.07, 0.24, -0.19, -0.01, grey); wb(0.07, 0.24, 0.19, -0.01, grey);
+        ['#ff3b3b', '#35e06a', '#35c2ff', '#ffd21f'].forEach((c, k) => { const q = wb(0.035, 0.035, -0.11 + k * 0.073, -0.065, new THREE.MeshBasicMaterial({ color: c })); q.position.z = -0.018; });
+      } else {
+        const flat = st.wheel === 'flat';
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 10, 30, flat ? Math.PI * 1.5 : Math.PI * 2), black);
+        if (flat) { rim.rotation.z = -Math.PI / 4; wb(0.27, 0.05, 0, -0.134, black); }      // hypercar: a wheel with a flat bottom
+        wheel.add(rim);
+        for (const a of [0, 2.1, -2.1]) wb(0.035, 0.19, Math.sin(a) * 0.095, -Math.cos(a) * 0.095, grey, a);
+        hub();
+        const mark = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.06), accent); mark.position.y = 0.19; wheel.add(mark);
+      }
+      // The hands of the driver hold the wheel. The arms go from the hands to the body of the driver.
+      hands = [];
+      const glove = mat('#1d1f24', { flatShading: false, roughness: 0.6 }), sleeve = mat(color('car.color'), { flatShading: false, roughness: 0.8 });
+      const grip = st.wheel === 'yoke' ? [0.17, 0.03] : st.wheel === 'f1' ? [0.19, -0.01] : [0.185, 0.02];
+      for (const sx of [-1, 1]) {
+        const hand = new THREE.Group();
+        const palm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), glove); palm.scale.set(0.85, 1.3, 0.8); palm.position.z = -0.03; hand.add(palm);
+        for (let k = 0; k < 4; k++) {                                            // the fingers go around the wheel
+          const fin = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.06, 4, 8).rotateZ(Math.PI / 2), glove); fin.position.set(sx * 0.005, -0.04 + k * 0.027, 0.025); hand.add(fin);
+          const kn = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), accent); kn.position.set(sx * 0.03, -0.04 + k * 0.027, -0.012); hand.add(kn);
+        }
+        const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.05, 4, 8), glove); thumb.position.set(-sx * 0.035, 0.05, -0.02); thumb.rotation.z = sx * 0.5; hand.add(thumb);
+        hand.position.set(sx * grip[0], grip[1], 0);
+        wheel.add(hand);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 1, 14), sleeve);
+        column.add(arm);
+        hands.push({ arm, x: sx * grip[0], y: grip[1], elbow: new THREE.Vector3(sx * 0.36, -0.5, -0.45) });
+      }
+      column.add(wheel);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 10).rotateX(Math.PI / 2), black); stem.position.z = 0.15; column.add(stem);
+      f.add(column);
+      // The screen: it shows the speed, the lap, the position and the health.
+      const scr = (w, x, y, z, turn, to) => {
+        const q = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), new THREE.MeshBasicMaterial({ map: tex }));
+        q.position.set(x, y, z); q.rotation.y = Math.PI + turn; (to || f).add(q);
+        if (!to) box(w + 0.04, w / 2 + 0.04, 0.03, x, y, z + 0.02, grey).rotation.y = turn;
+      };
+      if (st.screen === 'big') scr(0.62, -0.5, 1.02, 0.66, 0.22);                // electric car: one large screen
+      else if (st.screen === 'cluster') scr(0.4, 0, 1.17, 0.74, 0);              // hypercar: the screen is behind the wheel
+      else if (st.screen === 'wheel') scr(0.16, 0, 0.03, -0.02, 0, wheel);       // formula car: the screen is on the wheel
+      else scr(0.46, -0.52, 1.03, 0.66, 0.25);
+    }
+
     return {
       get on() { return prefs.view === 'cockpit' && !player.dead && state !== 'menu'; },
+      get eye() { return st.eye; },
+      get style() { return built; },
       update() {
         const on = this.on;
         g.visible = on;
         player.mesh.visible = !on;
         if (!on) return;
+        if (built !== playerShape() + '|' + S.car.color) build(playerShape());
         g.position.set(player.x, player.y, player.z);
         g.rotation.y = player.h;
         g.scale.setScalar(player.size);
-        wheel.rotation.z = -(player.steerVis || 0) * 1.8;
+        const a = -(player.steerVis || 0) * (st.wheel === 'f1' || st.wheel === 'yoke' ? 0.8 : 1.0);
+        wheel.rotation.z = a;
+        for (const h of hands) {                                                 // each arm goes from the elbow to the hand
+          hp3.set(h.x * Math.cos(a) - h.y * Math.sin(a), h.x * Math.sin(a) + h.y * Math.cos(a), -0.05);
+          dir3.copy(hp3).sub(h.elbow);
+          const len = dir3.length();
+          h.arm.position.copy(h.elbow).addScaledVector(dir3, 0.5);
+          h.arm.scale.set(1, len, 1);
+          h.arm.quaternion.setFromUnitVectors(UP, dir3.normalize());
+        }
         if (tick++ % 6) return;
         c2.fillStyle = '#06121c'; c2.fillRect(0, 0, 256, 128);
-        c2.fillStyle = '#35e0ff'; c2.font = 'bold 54px sans-serif'; c2.textAlign = 'center';
+        c2.fillStyle = st.accent === '#ffd21f' ? '#35e0ff' : st.accent; c2.font = 'bold 54px sans-serif'; c2.textAlign = 'center';
         c2.fillText(Math.round(Math.abs(player.speed) * 2) + '', 100, 60);
         c2.font = 'bold 18px sans-serif'; c2.fillText('mph', 185, 58);
         c2.fillStyle = '#ffffff'; c2.font = 'bold 15px sans-serif';
@@ -2876,9 +3003,9 @@
     if (cockpit.on) {
       // The eyes of the driver.
       const s = player.size, fx = Math.sin(player.h), fz = Math.cos(player.h), frac = Math.max(0, Math.min(1, player.speed / WORLD_MAX));
-      camera.position.set(player.x - fx * 0.12 * s, player.y + 1.32 * s, player.z - fz * 0.12 * s);
+      camera.position.set(player.x - fx * 0.12 * s, player.y + cockpit.eye * s, player.z - fz * 0.12 * s);
       if (shake > 0) { camera.position.y += (rand() - 0.5) * shake * 0.3; shake = Math.max(0, shake - dt * 1.1); }
-      camLook.set(player.x + fx * 12, player.y + 1.2 * s, player.z + fz * 12);
+      camLook.set(player.x + fx * 12, player.y + (cockpit.eye - 0.12) * s, player.z + fz * 12);
       camera.lookAt(camLook);
       camPos.copy(camera.position); camReady = false;
       camera.near = 0.2;
