@@ -54,6 +54,15 @@
     hypercar: { name: 'Hypercar', shape: 'hyper', paint: '#8a2be2', stats: { topSpeed: 90, acceleration: 8, brakes: 7, steering: 6 }, best: 'supercars', text: 'Very high top speed.' },
     formula:  { name: 'Formula Racer', shape: 'formula', paint: '#ffd21e', stats: { topSpeed: 100, acceleration: 9, brakes: 9, steering: 8 }, best: 'formula', text: 'The fastest car. Made for the race circuit.' },
   };
+  // More cars, only for the TEST menu. The player cannot buy them.
+  const TEST_ONLY = {
+    wedge:     { name: 'Wedge Supercar', shape: 'wedge', stats: { topSpeed: 78, acceleration: 6, brakes: 6, steering: 6 }, best: 'supercars' },
+    speedster: { name: 'Speedster', shape: 'speedster', stats: { topSpeed: 76, acceleration: 7, brakes: 6, steering: 7 }, best: 'supercars' },
+    esuv:      { name: 'Volt SUV', shape: 'esuv', stats: { topSpeed: 60, acceleration: 7, brakes: 5, steering: 4 }, best: 'electric' },
+    truck:     { name: 'Pickup Truck', shape: 'truck', stats: { topSpeed: 62, acceleration: 6, brakes: 5, steering: 5, jumpPower: 7 }, best: 'stock' },
+    rocket:    { name: 'Rocket Car', shape: 'rocket', stats: { topSpeed: 110, acceleration: 9, brakes: 6, steering: 5 }, best: '' },
+  };
+  const carInfo = (id) => DEALER[id] || TEST_ONLY[id] || DEALER.starter;
   for (const id in DEALER) DEALER[id].price = id === 'starter' ? 0 : Math.max(0, Math.round(S.dealership[id]));
   let BASE_CAR = FILE_CAR;                   // the selected car before garage upgrades
   const UPGRADES = {                       // [points for each upgrade, maximum value]
@@ -77,7 +86,7 @@
   } catch (e) { /* no saved game */ }
   // TEST MODE: the player can test each car of the dealership, also a car that they do not own. A test gives no tokens.
   let TEST = '';
-  try { const t = sessionStorage.getItem('racing.test'); if (t && DEALER[t]) TEST = t; } catch (e) { /* no test */ }
+  try { const t = sessionStorage.getItem('racing.test'); if (t && (DEALER[t] || TEST_ONLY[t])) TEST = t; } catch (e) { /* no test */ }
   const driveCar = () => TEST || save.car;                                    // the car that the player drives now
   // The settings of the player (the SETTINGS button on the start screen). The browser keeps them.
   const prefs = { sens: 1, fov: 65, sound: true, weather: 'clear', view: 'chase' };
@@ -93,7 +102,7 @@
     try { localStorage.setItem('racing.save', JSON.stringify(save)); } catch (e) { /* the result stays for this visit only */ }
   }
   function applySaveToCar() {
-    BASE_CAR = Object.assign({}, FILE_CAR, DEALER[driveCar()].stats);
+    BASE_CAR = Object.assign({}, FILE_CAR, carInfo(driveCar()).stats);
     Object.assign(S.car, BASE_CAR);
     for (const k of LOOK_KEYS) if (k in save.look) S.car[k] = save.look[k];
     for (const k in UPGRADES) {
@@ -960,7 +969,7 @@
       cabin: [[-0.5, 1.22], [-0.42, 1.9], [-0.2, 1.99], [0.7, 1.99], [1.0, 1.86], [1.42, 1.22]] },
     // An open-wheel formula car: a thin body, wide tyres out at the sides, and a wing at each end.
     formula: { w: 0.95, tw: 0.5, wheelR: 0.46, wheelZ: 1.6, wing: 0.5, wingW: 1.7, base: 0.2, open: 1.0, tyreW: 0.52,
-      frontWing: true, pods: true, noLamps: true,
+      frontWing: true, pods: true, noLamps: true, f1: true,
       top: [[-2.3, 0.72], [-1.2, 0.95], [-0.2, 0.9], [0.6, 0.62], [2.6, 0.36]],
       cabin: [[-1.6, 0.9], [-0.9, 1.22], [-0.35, 1.08], [0.25, 0.82]] },
     // A stock car: a tall, square body with a long hood and a small lip at the tail.
@@ -1190,6 +1199,41 @@
         body.add(fw); parts.push(fw);
         for (const sx of [-1, 1]) ball(0.03, 0.13, 0.26, paint, sx * 1.05, 0.26, frontZ - 0.2);
       }
+      if (o.f1) {
+        // The details of a formula car: halo, helmet, air intake, wishbones, floor, wing plates and a rain light.
+        const fx = (geo, m, x, y, z, rx, ry, rz) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.rotation.set(rx || 0, ry || 0, rz || 0); q.userData.base = [x, y, z]; body.add(q); parts.push(q); return q; };
+        const rod = (a, b, r, m) => {
+          const p1 = new THREE.Vector3(a[0], a[1], a[2]), p2 = new THREE.Vector3(b[0], b[1], b[2]);
+          const q = fx(new THREE.CylinderGeometry(r, r, p1.distanceTo(p2), 8), m, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+          q.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.sub(p1).normalize());
+        };
+        const hz = -0.05, hy = top(hz) + 0.2;                                 // the halo: a bar that protects the driver
+        fx(new THREE.TorusGeometry(0.34, 0.035, 8, 24, Math.PI), dark, 0, hy, hz, Math.PI / 2);
+        rod([0, hy, hz + 0.34], [0, top(hz + 0.62) - 0.02, hz + 0.62], 0.03, dark);
+        for (const sx of [-1, 1]) rod([sx * 0.34, hy, hz], [sx * 0.3, top(hz - 0.6) + 0.02, hz - 0.6], 0.035, dark);
+        fx(new THREE.SphereGeometry(0.15, 18, 14), stripe, 0, hy - 0.06, hz - 0.12);                    // the helmet of the driver
+        fx(new THREE.SphereGeometry(0.152, 18, 8, 0, Math.PI * 2, Math.PI * 0.32, Math.PI * 0.22), glass, 0, hy - 0.06, hz - 0.115, 0.1);   // the visor
+        fx(new THREE.CircleGeometry(0.11, 18), dark, 0, top(-0.72) + 0.12, -0.6).scale.set(1.25, 0.8, 1);   // the air intake above the driver
+        fx(new THREE.BoxGeometry(0.03, 0.26, 0.8), paint, 0, top(-1.5) + 0.1, -1.5);                    // the fin on the engine cover
+        fx(new THREE.BoxGeometry(1.5, 0.03, 2.6), dark, 0, 0.13, -0.35);                                // the flat floor
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {                                                                    // two wishbones for each wheel
+            const wz = sz * wheelZ, bx = sz > 0 ? 0.16 : 0.34;
+            rod([sx * bx, wheelR + 0.12, wz + 0.3], [sx * (o.open - 0.2), wheelR + 0.1, wz], 0.02, dark);
+            rod([sx * bx, wheelR + 0.12, wz - 0.3], [sx * (o.open - 0.2), wheelR + 0.1, wz], 0.02, dark);
+            rod([sx * bx, wheelR - 0.14, wz + 0.25], [sx * (o.open - 0.2), wheelR - 0.12, wz], 0.02, dark);
+          }
+          fx(new THREE.BoxGeometry(0.03, 0.24, 0.6), paint, sx * 1.06, 0.26, frontZ - 0.25);            // the end plates of the front wing
+          fx(new THREE.BoxGeometry(0.42, 0.025, 0.2), paint, sx * 0.72, 0.31, frontZ - 0.08, -0.25);    // the upper flaps of the front wing
+          fx(new THREE.BoxGeometry(0.03, 0.34, 0.16), dark, sx * 0.78, 0.4, 0.35);                       // the small boards in front of the side pods
+        }
+        if (spoiler) {
+          const wy = top(rearZ + 0.35) + o.wing, wz = rearZ + 0.32, ww = o.wingW || 1.7;
+          for (const sx of [-1, 1]) fx(new THREE.BoxGeometry(0.03, 0.5, 0.5), paint, sx * (ww / 2 + 0.24), wy - 0.12, wz);   // the end plates of the rear wing
+          fx(new THREE.BoxGeometry(ww + 0.44, 0.025, 0.2), paint, 0, wy + 0.13, wz - 0.1, 0.3);         // the upper flap of the rear wing
+        }
+        fx(new THREE.BoxGeometry(0.1, 0.16, 0.05), tail, 0, 0.4, rearZ - 0.02);                          // the red rain light
+      }
       if (spoiler && o.wing) {
         // A rear wing with a smooth, round edge, on two mounts.
         const y = top(rearZ + 0.35) + o.wing, z = rearZ + 0.32, wingW = o.wingW || o.w * 0.92;
@@ -1237,6 +1281,9 @@
       pivot.position.set(sx * wheelX, wheelR, sz * wheelZ);
       g.add(pivot);
       g.userData.wheels.push({ pivot, spin, front: sz > 0, r: wheelR });
+    }
+    if (CAR_SPECS[shape] && CAR_SPECS[shape].f1) for (const w of g.userData.wheels) {   // a yellow line on each tyre of a formula car
+      for (const side of [-1, 1]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(w.r * 0.8, 0.018, 6, 28), new THREE.MeshBasicMaterial({ color: '#ffd21f' })); ring.rotation.y = Math.PI / 2; ring.position.x = side * tyreW * 0.5; w.spin.add(ring); }
     }
     g.userData.body = body;
     g.userData.parts = parts;
@@ -1580,8 +1627,8 @@
   // On the other courses, all the cars (also the player's car) are the type for that course.
   const CAR_CLASS = pick('track.cars', Object.keys(CAR_CLASSES));
   // The player drives the car that is selected in the dealership. The other racers drive the type of car for the course.
-  const playerShape = () => DEALER[driveCar()].shape;
-  const bestHere = () => DEALER[driveCar()].best === CAR_CLASS;
+  const playerShape = () => carInfo(driveCar()).shape;
+  const bestHere = () => carInfo(driveCar()).best === CAR_CLASS;
   const carShape = playerShape();
   // The traits of the player's car. The garage can change them during the game.
   let carSize, WORLD_MAX, ACCEL, BRAKE, TURN, JUMP;
@@ -2240,10 +2287,10 @@
     function draw() {
       const cars = $('testCars'), list = $('testCourses');
       cars.textContent = ''; list.textContent = '';
-      for (const id of Object.keys(DEALER)) {
+      for (const id of Object.keys(DEALER).concat(Object.keys(TEST_ONLY))) {
         const b = document.createElement('button');
         b.className = 'course' + (id === car ? ' on' : '');
-        b.textContent = DEALER[id].name + (save.owned.indexOf(id) >= 0 ? ' \u2714' : '');
+        b.textContent = carInfo(id).name + (save.owned.indexOf(id) >= 0 ? ' \u2714' : '');
         b.addEventListener('click', () => { car = id; draw(); });
         cars.appendChild(b);
       }
@@ -2264,7 +2311,7 @@
     });
     $('testEnd').addEventListener('click', () => { try { sessionStorage.removeItem('racing.test'); } catch (e) {} location.reload(); });
     if (TEST && !STUNT) {
-      $('testInfo').textContent = '\u{1F9EA} TEST DRIVE: ' + DEALER[TEST].name + '. Select a level to start. A test gives no tokens.';
+      $('testInfo').textContent = '\u{1F9EA} TEST DRIVE: ' + carInfo(TEST).name + '. Select a level to start. A test gives no tokens.';
       $('testNote').classList.remove('hidden');
       for (const id of ['garageBtn', 'dealerBtn', 'shopBtn', 'stuntBtn']) $(id).classList.add('hidden');
     }
@@ -2654,7 +2701,7 @@
   // ───────────────────────── Update ─────────────────────────
   function angleDiff(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
 
-  const STEER_IN = 2.2, STEER_BACK = 10;   // how fast the steering turns in and goes back (1 = one full turn of the steering each second)
+  const STEER_IN = 2.9, STEER_BACK = 10;   // how fast the steering turns in and goes back (1 = one full turn of the steering each second)
   function drivePlayer(car, dt) {
     const grounded = car.y <= 0.01;
     const off = grounded && Math.abs(car.lat) > HW + 0.5;
@@ -2675,7 +2722,7 @@
     car.steerIn += Math.max(-rate, Math.min(rate, steer - car.steerIn));
     const quick = 1 + 0.1 * Math.max(0, Math.min(1.5, car.speed / WORLD_MAX));
     // A small steering input gives a gentle turn. Only full steering gives the full turn. This prevents oversteer.
-    const steerOut = Math.sign(car.steerIn) * Math.pow(Math.abs(car.steerIn), 1.6) * 0.88;
+    const steerOut = Math.sign(car.steerIn) * Math.pow(Math.abs(car.steerIn), 1.35) * 1.05;
     // DRIFT: while the player holds the drift key in a bend, the car turns more quickly and slides to the side.
     const drifting = keys.drift && grounded && car.speed > WORLD_MAX * 0.3 && Math.abs(car.steerIn) > 0.2;
     car.h += steerOut * TURN * (0.6 + 0.4 * prefs.sens) * grip * quick * (drifting ? 1.5 : 1) * (grounded ? 1 : 0.5) * dt;
@@ -2969,9 +3016,20 @@
           box(0.16, 0.09, 0.04, sx * 0.72, 1.12, 0.8, grey);                     // small mirrors
           tube(sx * 0.52, 0.98, 0.8, sx * 0.72, 1.1, 0.8, 0.015, black);
         }
-        box(0.05, 0.42, 0.06, 0, 1.25, 0.95, black);                             // the centre bar of the halo
+        tube(0, 1.47, 0.94, 0, 1.0, 1.02, 0.03, black);                          // the centre bar of the halo
         const halo = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.04, 8, 26, Math.PI), black);
         halo.rotation.x = Math.PI / 2; halo.position.set(0, 1.47, 0.38); f.add(halo);
+        for (const sx of [-1, 1]) {
+          tube(sx * 0.56, 1.47, 0.39, sx * 0.5, 1.36, -0.9, 0.04, black);        // the rear arms of the halo go back to the car body
+          tube(sx * 0.52, 0.98, -0.9, sx * 0.5, 1.36, -0.9, 0.05, black);
+          const end = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), black); end.position.set(sx * 0.56, 1.47, 0.38); f.add(end);
+          for (const dz of [-0.3, 0.3]) {                                         // the wishbones that hold the front wheels
+            const p1 = new THREE.Vector3(sx * 0.2, 0.52, 1.95 + dz), p2 = new THREE.Vector3(sx * 0.8, 0.46, 1.95);
+            const w = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, p1.distanceTo(p2), 8), black);
+            w.position.copy(p1).add(p2).multiplyScalar(0.5); w.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.sub(p1).normalize()); g.add(w);
+          }
+        }
+        const base = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), black); base.position.set(0, 1.47, 0.94); f.add(base);
         box(2.0, 0.05, 0.35, 0, 0.32, 3.55, paint, g);                           // the front wing
         for (const sx of [-1, 1]) box(0.05, 0.22, 0.4, sx * 1.0, 0.4, 3.55, black, g);
       }
@@ -3054,7 +3112,7 @@
         g.position.set(player.x, player.y, player.z);
         g.rotation.y = player.h;
         g.scale.setScalar(player.size);
-        const a = -(player.steerVis || 0) * (st.wheel === 'f1' || st.wheel === 'yoke' ? 0.8 : 1.0);
+        const a = -(player.steerVis || 0) * (st.wheel === 'f1' || st.wheel === 'yoke' ? 1.15 : 1.6);
         wheel.rotation.z = a;
         for (const h of hands) {                                                 // each arm goes from the elbow to the hand
           hp3.set(h.x * Math.cos(a) - h.y * Math.sin(a), h.x * Math.sin(a) + h.y * Math.cos(a), -0.05);
