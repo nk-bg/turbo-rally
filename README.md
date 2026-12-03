@@ -42,6 +42,9 @@ On the start screen, push PARTS SHOP (bottom centre). Buy accessories with race 
 Rain tyres, snow tyres, drift tyres, racing brake pads, turbo, race engine, roll cage, bull bar, racing wing, sport suspension, fog lights, neon lights, nitro tank.
 You can see each part on your car.
 
+## Test drive
+On the start screen, push TEST (top right). Select a car and a course, then push START TEST. You can test a car that you do not own. A test gives no tokens. Push END TEST to stop.
+
 ## Stunts
 On the start screen, push STUNTS (bottom right). There are 20 different stunts. A stunt opens when the stunt before it is complete.
 Stunt 1 gives 5 tokens and stunt 20 gives 100 tokens. A stunt gives tokens one time.

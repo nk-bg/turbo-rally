@@ -75,6 +75,10 @@
       if (isObj(raw.look)) for (const k of LOOK_KEYS) if (typeof raw.look[k] === typeof DEFAULTS.car[k]) save.look[k] = raw.look[k];
     }
   } catch (e) { /* no saved game */ }
+  // TEST MODE: the player can test each car of the dealership, also a car that they do not own. A test gives no tokens.
+  let TEST = '';
+  try { const t = sessionStorage.getItem('racing.test'); if (t && DEALER[t]) TEST = t; } catch (e) { /* no test */ }
+  const driveCar = () => TEST || save.car;                                    // the car that the player drives now
   // The settings of the player (the SETTINGS button on the start screen). The browser keeps them.
   const prefs = { sens: 1, fov: 65, sound: true, weather: 'clear', view: 'chase' };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem('racing.prefs') || '{}')); } catch (e) {}
@@ -89,7 +93,7 @@
     try { localStorage.setItem('racing.save', JSON.stringify(save)); } catch (e) { /* the result stays for this visit only */ }
   }
   function applySaveToCar() {
-    BASE_CAR = Object.assign({}, FILE_CAR, DEALER[save.car].stats);
+    BASE_CAR = Object.assign({}, FILE_CAR, DEALER[driveCar()].stats);
     Object.assign(S.car, BASE_CAR);
     for (const k of LOOK_KEYS) if (k in save.look) S.car[k] = save.look[k];
     for (const k in UPGRADES) {
@@ -1576,8 +1580,8 @@
   // On the other courses, all the cars (also the player's car) are the type for that course.
   const CAR_CLASS = pick('track.cars', Object.keys(CAR_CLASSES));
   // The player drives the car that is selected in the dealership. The other racers drive the type of car for the course.
-  const playerShape = () => DEALER[save.car].shape;
-  const bestHere = () => DEALER[save.car].best === CAR_CLASS;
+  const playerShape = () => DEALER[driveCar()].shape;
+  const bestHere = () => DEALER[driveCar()].best === CAR_CLASS;
   const carShape = playerShape();
   // The traits of the player's car. The garage can change them during the game.
   let carSize, WORLD_MAX, ACCEL, BRAKE, TURN, JUMP;
@@ -2230,6 +2234,43 @@
     if (STUNT) for (const id of ['weather', 'weatherInfo', 'shopBtn']) $(id).classList.add('hidden');
   })();
 
+  // The TEST menu (top right of the start screen): select a car and a course, then drive.
+  (function () {
+    let car = TEST || save.car, course = courseIndex;
+    function draw() {
+      const cars = $('testCars'), list = $('testCourses');
+      cars.textContent = ''; list.textContent = '';
+      for (const id of Object.keys(DEALER)) {
+        const b = document.createElement('button');
+        b.className = 'course' + (id === car ? ' on' : '');
+        b.textContent = DEALER[id].name + (save.owned.indexOf(id) >= 0 ? ' \u2714' : '');
+        b.addEventListener('click', () => { car = id; draw(); });
+        cars.appendChild(b);
+      }
+      courses.forEach((c, i) => {
+        const b = document.createElement('button');
+        b.className = 'course' + (i === course ? ' on' : '');
+        b.textContent = String(c.name);
+        b.addEventListener('click', () => { course = i; draw(); });
+        list.appendChild(b);
+      });
+    }
+    $('testBtn').addEventListener('click', () => { draw(); $('startScreen').classList.add('hidden'); $('testPanel').classList.remove('hidden'); });
+    $('testBack').addEventListener('click', () => { $('testPanel').classList.add('hidden'); $('startScreen').classList.remove('hidden'); });
+    $('testGo').addEventListener('click', () => {
+      try { sessionStorage.setItem('racing.test', car); } catch (e) { /* no test */ }
+      location.hash = 'course=' + (course + 1);
+      location.reload();
+    });
+    $('testEnd').addEventListener('click', () => { try { sessionStorage.removeItem('racing.test'); } catch (e) {} location.reload(); });
+    if (TEST && !STUNT) {
+      $('testInfo').textContent = '\u{1F9EA} TEST DRIVE: ' + DEALER[TEST].name + '. Select a level to start. A test gives no tokens.';
+      $('testNote').classList.remove('hidden');
+      for (const id of ['garageBtn', 'dealerBtn', 'shopBtn', 'stuntBtn']) $(id).classList.add('hidden');
+    }
+    if (STUNT) $('testBtn').classList.add('hidden');
+  })();
+
   // The PARTS SHOP: accessories for the car. The player buys them with race tokens. They stay on each car.
   const PARTS = [
     { id: 'rain', icon: '\u{1F327}️', name: 'Rain tyres', price: 60, text: 'Full grip in the rain. The track is not slippery for you.' },
@@ -2568,12 +2609,13 @@
     sound.finish(won);
     if (!exploded) flash(won ? '🏆 YOU WIN!' : '🏁 FINISH!', 1500);
     $('resultTitle').textContent = exploded ? '\u{1F4A5} Your car exploded!' : won ? '🏆 YOU WIN!' : '🏁 Race finished: ' + ordinal(place) + ' place';
-    if (won) { save.tokens += S.garage.winTokens; storeSave(); garage.refresh(); }
+    if (won && !TEST) { save.tokens += S.garage.winTokens; storeSave(); garage.refresh(); }
     $('resultTokens').textContent = won
       ? '\u{1FA99} +' + S.garage.winTokens + ' race tokens! You have ' + save.tokens + '. Use them in the garage.'
       : exploded ? 'The health of the car went to zero. The car is new again in the next race.' : 'Win a race to get ' + S.garage.winTokens + ' race tokens.';
-    $('resultInfo').textContent = COURSE.name + '  ·  Level ' + level.toUpperCase() + '  ·  Time ' + fmtTime(player.finishTime) +
+    $('resultInfo').textContent = COURSE.name + '  ·  Level ' + level.toUpperCase() + '  ·  Time ' + fmtTime(player.finished ? player.finishTime : raceTime) +
       '  ·  Coins ' + coinCount + '/' + coins.length;
+    if (TEST) $('resultTokens').textContent = '\u{1F9EA} This was a test drive. A test gives no race tokens.';
     const list = $('resultList');
     list.textContent = '';
     order.forEach((c) => {
@@ -2832,6 +2874,37 @@
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
     const c2 = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
     let wheel = null, built = '', st = BASE, tick = 0, hands = [];
+    // The other screens of the electric car. Each one is a picture that does not change.
+    const extras = {};
+    function extraScreen(kind) {
+      if (extras[kind]) return extras[kind];
+      return (extras[kind] = canvasTexture(256, 128, (c) => {
+        c.fillStyle = '#071019'; c.fillRect(0, 0, 256, 128);
+        c.textAlign = 'left'; c.font = 'bold 14px sans-serif';
+        if (kind === 'map') {
+          c.strokeStyle = '#1e3a52'; c.lineWidth = 2;
+          for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(i * 32, 0); c.lineTo(i * 32 - 20, 128); c.stroke(); c.beginPath(); c.moveTo(0, i * 18); c.lineTo(256, i * 18 + 10); c.stroke(); }
+          c.strokeStyle = '#35c2ff'; c.lineWidth = 5; c.beginPath(); c.moveTo(20, 115); c.lineTo(80, 80); c.lineTo(130, 85); c.lineTo(180, 40); c.lineTo(236, 22); c.stroke();
+          c.fillStyle = '#ff4a4a'; c.beginPath(); c.arc(236, 22, 7, 0, 6.3); c.fill();
+          c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(20, 104); c.lineTo(28, 120); c.lineTo(12, 120); c.fill();
+          c.fillText('NAVIGATION', 10, 18);
+        } else if (kind === 'battery') {
+          c.fillStyle = '#ffffff'; c.fillText('BATTERY', 12, 20);
+          c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.strokeRect(14, 34, 190, 44); c.fillRect(206, 46, 8, 20);
+          c.fillStyle = '#4fe07a'; c.fillRect(19, 39, 150, 34);
+          c.fillStyle = '#ffffff'; c.font = 'bold 26px sans-serif'; c.fillText('82%', 14, 112); c.font = 'bold 14px sans-serif'; c.fillText('Range 246 mi', 100, 108);
+        } else if (kind === 'climate') {
+          c.fillStyle = '#ffffff'; c.font = 'bold 34px sans-serif'; c.fillText('70\u00B0', 16, 56); c.fillText('70\u00B0', 176, 56);
+          c.font = 'bold 14px sans-serif'; c.fillText('AUTO', 108, 44);
+          c.fillStyle = '#35c2ff'; for (let i = 0; i < 6; i++) c.fillRect(22 + i * 38, 84, 26, 26);
+        } else {
+          const sky = c.createLinearGradient(0, 0, 0, 128); sky.addColorStop(0, '#6f9fc8'); sky.addColorStop(0.55, '#b8cfe0'); sky.addColorStop(0.56, '#4b4f57'); sky.addColorStop(1, '#2a2d33');
+          c.fillStyle = sky; c.fillRect(0, 0, 256, 128);
+          c.strokeStyle = '#f2f2f2'; c.lineWidth = 3; c.setLineDash([10, 10]); c.beginPath(); c.moveTo(128, 72); c.lineTo(128, 128); c.stroke();
+          c.fillStyle = '#ff4a4a'; c.beginPath(); c.arc(14, 14, 5, 0, 6.3); c.fill();
+        }
+      }));
+    }
     const UP = new THREE.Vector3(0, 1, 0), hp3 = new THREE.Vector3(), dir3 = new THREE.Vector3();
 
     function build(shape) {
@@ -2929,14 +3002,15 @@
       }
       // The hands of the driver hold the wheel. The arms go from the hands to the body of the driver.
       hands = [];
-      const glove = mat('#1d1f24', { flatShading: false, roughness: 0.6 }), sleeve = mat(color('car.color'), { flatShading: false, roughness: 0.8 });
+      const glove = mat('#c08a5c', { flatShading: false, roughness: 0.75 }),   // light brown hands
+      sleeve = mat(color('car.color'), { flatShading: false, roughness: 0.8 });
       const grip = st.wheel === 'yoke' ? [0.17, 0.03] : st.wheel === 'f1' ? [0.19, -0.01] : [0.185, 0.02];
       for (const sx of [-1, 1]) {
         const hand = new THREE.Group();
         const palm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), glove); palm.scale.set(0.85, 1.3, 0.8); palm.position.z = -0.03; hand.add(palm);
         for (let k = 0; k < 4; k++) {                                            // the fingers go around the wheel
           const fin = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.06, 4, 8).rotateZ(Math.PI / 2), glove); fin.position.set(sx * 0.005, -0.04 + k * 0.027, 0.025); hand.add(fin);
-          const kn = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), accent); kn.position.set(sx * 0.03, -0.04 + k * 0.027, -0.012); hand.add(kn);
+          const kn = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), glove); kn.position.set(sx * 0.03, -0.04 + k * 0.027, -0.012); hand.add(kn);
         }
         const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.05, 4, 8), glove); thumb.position.set(-sx * 0.035, 0.05, -0.02); thumb.rotation.z = sx * 0.5; hand.add(thumb);
         hand.position.set(sx * grip[0], grip[1], 0);
@@ -2949,12 +3023,19 @@
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 10).rotateX(Math.PI / 2), black); stem.position.z = 0.15; column.add(stem);
       f.add(column);
       // The screen: it shows the speed, the lap, the position and the health.
-      const scr = (w, x, y, z, turn, to) => {
-        const q = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), new THREE.MeshBasicMaterial({ map: tex }));
+      const scr = (w, x, y, z, turn, to, map) => {
+        const q = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), new THREE.MeshBasicMaterial({ map: map || tex }));
         q.position.set(x, y, z); q.rotation.y = Math.PI + turn; (to || f).add(q);
         if (!to) box(w + 0.04, w / 2 + 0.04, 0.03, x, y, z + 0.02, grey).rotation.y = turn;
       };
-      if (st.screen === 'big') scr(0.62, -0.5, 1.02, 0.66, 0.22);                // electric car: one large screen
+      if (st.screen === 'big') {                                                 // electric car: many screens
+        scr(0.24, 0, 1.08, 0.76, 0);                                             // the speed, behind the yoke
+        scr(0.44, -0.5, 0.99, 0.68, 0.22, null, extraScreen('map'));            // a large map in the centre
+        scr(0.4, -0.5, 0.82, 0.5, 0.22, null, extraScreen('climate'));           // the climate screen below it
+        scr(0.34, 0.52, 0.98, 0.7, -0.22, null, extraScreen('battery'));         // the battery screen at the other side
+        scr(0.24, 0, 1.64, 0.47, 0, null, extraScreen('camera'));                 // a camera screen in place of the mirror
+        for (const sx of [-1, 1]) scr(0.2, sx * 0.86, 1.08, 0.86, sx * -0.5, null, extraScreen('camera'));   // camera screens in place of the side mirrors
+      }
       else if (st.screen === 'cluster') scr(0.4, 0, 1.17, 0.74, 0);              // hypercar: the screen is behind the wheel
       else if (st.screen === 'wheel') scr(0.16, 0, 0.03, -0.02, 0, wheel);       // formula car: the screen is on the wheel
       else scr(0.46, -0.52, 1.03, 0.66, 0.25);
