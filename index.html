@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Racing Game</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #fff;
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Trebuchet MS", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; touch-action: none; }
+  canvas { display: block; }
+  .hud { position: fixed; top: 12px; padding: 10px 16px; background: rgba(0,0,0,.45);
+    border-radius: 14px; font-size: 20px; font-weight: 700; line-height: 1.35; pointer-events: none; }
+  #hudLeft { left: 12px; }
+  #hudRight { right: 12px; text-align: right; }
+  #speed { font-size: 34px; }
+  #center { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 140px; font-weight: 900; text-shadow: 0 6px 0 rgba(0,0,0,.4); pointer-events: none; }
+  .panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; background: rgba(10,10,30,.72); text-align: center; padding: 20px; }
+  .panel h1 { font-size: clamp(40px, 9vw, 88px); margin: 0; text-shadow: 0 5px 0 rgba(0,0,0,.4); }
+  .panel p { font-size: 20px; margin: 0; opacity: .92; }
+  .panel ol { font-size: 22px; text-align: left; margin: 6px 0; padding-left: 30px; }
+  .panel li.me { color: #ffd84a; font-weight: 800; }
+  button.big { font: inherit; font-size: 30px; font-weight: 900; padding: 14px 44px; border: 0;
+    border-radius: 18px; background: #ffd84a; color: #222; cursor: pointer; box-shadow: 0 6px 0 #b8940f; }
+  button.big:active { transform: translateY(4px); box-shadow: 0 2px 0 #b8940f; }
+  .levels { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+  button.big.easy { background: #7be07b; box-shadow: 0 6px 0 #3f9a3f; }
+  button.big.hard { background: #ff7a6b; box-shadow: 0 6px 0 #b8402f; }
+  #center.small { font-size: clamp(44px, 11vw, 96px); }
+  .confetti { position: fixed; top: -20px; width: 12px; height: 18px; pointer-events: none; z-index: 5;
+    animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  button.course { font: inherit; font-size: 20px; font-weight: 800; padding: 10px 20px; border-radius: 14px;
+    border: 3px solid rgba(255,255,255,.5); background: rgba(255,255,255,.12); color: #fff; cursor: pointer; }
+  button.course.on { background: #fff; color: #222; border-color: #ffd84a; }
+  #minimap { position: fixed; left: 12px; bottom: 12px; width: 170px; height: 170px; background: rgba(0,0,0,.45);
+    border-radius: 14px; pointer-events: none; }
+  @media (pointer: coarse) { #minimap { bottom: 96px; width: 130px; height: 130px; } }
+  #garage { background: rgba(10,10,30,.15); align-items: flex-start; justify-content: flex-start; padding: 12px; }
+  #garage .card { background: rgba(10,10,30,.88); border-radius: 18px; padding: 16px 18px; width: min(380px, 92vw);
+    max-height: calc(100vh - 56px); overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+  #garage h2 { margin: 0; font-size: 28px; }
+  #garage button.course { font-size: 15px; padding: 7px 12px; }
+  #garage button.big { font-size: 22px; padding: 10px 30px; }
+  .paint { display: flex; gap: 16px; justify-content: center; align-items: center; font-weight: 700; }
+  .paint input[type=color] { width: 44px; height: 32px; border: 0; padding: 0; background: none; vertical-align: middle; }
+  .paint input[type=checkbox] { width: 22px; height: 22px; vertical-align: middle; }
+  .stat { display: grid; grid-template-columns: 110px 1fr 40px; gap: 10px; align-items: center; font-weight: 700; text-align: left; }
+  .stat input { width: 100%; touch-action: auto; }
+  .stat { grid-template-columns: 110px 36px 1fr; }
+  .stat.free { grid-template-columns: 110px 1fr; }
+  .stat b { text-align: right; color: #ffd84a; }
+  button.up { font: inherit; font-size: 15px; font-weight: 800; padding: 6px 10px; border: 0; border-radius: 10px;
+    background: #7be07b; color: #123; cursor: pointer; }
+  button.up:disabled { background: rgba(255,255,255,.18); color: rgba(255,255,255,.55); cursor: default; }
+  #garageTokens, #resultTokens { color: #ffd84a; font-weight: 800; }
+  #exitBtn { position: fixed; right: 12px; bottom: 12px; font: inherit; font-size: 18px; font-weight: 800;
+    padding: 10px 18px; border: 0; border-radius: 14px; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; z-index: 4; }
+  #exitBtn:hover { background: #d81e1e; }
+  @media (pointer: coarse) { #exitBtn { bottom: 96px; } }
+  #dealerBtn { position: fixed; left: 14px; bottom: 14px; font: inherit; font-size: 20px; font-weight: 900; color: #fff; cursor: pointer;
+    padding: 12px 20px; border-radius: 16px; border: 3px solid #ff4fd8; background: linear-gradient(135deg, #2b1055, #7597de);
+    box-shadow: 0 0 18px #ff4fd8, 0 6px 0 rgba(0,0,0,.35); pointer-events: auto; }
+  #dealer { justify-content: flex-start; overflow-y: auto; padding: 18px 14px 30px; gap: 12px; touch-action: auto;
+    background: radial-gradient(circle at 50% -10%, #3b2a7a 0%, #141833 45%, #07081a 100%); }
+  #dealer h2 { margin: 0; font-size: clamp(30px, 6vw, 54px); letter-spacing: 3px; color: #fff;
+    text-shadow: 0 0 10px #ff4fd8, 0 0 26px #ff4fd8, 0 0 44px #7a5cff; }
+  #dealerTokens { color: #ffd84a; font-weight: 800; font-size: 22px; }
+  #dealerCars { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; width: min(1100px, 100%); }
+  .dcar { background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.03)); border: 2px solid rgba(255,255,255,.18);
+    border-radius: 18px; padding: 10px 12px 12px; text-align: left; display: flex; flex-direction: column; gap: 5px; }
+  .dcar.owned { border-color: #49d17d; }
+  .dcar.on { border-color: #ffd84a; box-shadow: 0 0 20px rgba(255,216,74,.6); }
+  .dcar img { width: 100%; border-radius: 12px; display: block; }
+  .dcar h3 { margin: 4px 0 0; font-size: 22px; }
+  .dcar p { font-size: 14px !important; opacity: .8; }
+  .dcar .price { color: #ffd84a; font-weight: 900; font-size: 18px; }
+  .dcar .bar { display: grid; grid-template-columns: 96px 1fr 30px; align-items: center; gap: 6px; font-size: 13px; }
+  .dcar .bar i { height: 9px; border-radius: 5px; background: rgba(255,255,255,.15); overflow: hidden; display: block; }
+  .dcar .bar b { display: block; height: 100%; background: linear-gradient(90deg, #35c2ff, #ff4fd8); }
+  .dcar .bar em { font-style: normal; font-weight: 800; text-align: right; }
+  .dcar .best { font-size: 14px; font-weight: 700; color: #9fe8ff; margin-top: 3px; }
+  .dcar button.course { font-size: 16px; padding: 8px 10px; margin-top: 6px; }
+  .dcar button.buy { background: #ffd84a; color: #222; border-color: #fff; }
+  .dcar button:disabled { opacity: .55; cursor: default; }
+  #stuntBtn { position: fixed; right: 14px; bottom: 14px; font: inherit; font-size: 20px; font-weight: 900; color: #fff; cursor: pointer;
+    padding: 12px 20px; border-radius: 16px; border: 3px solid #ffb11e; background: linear-gradient(135deg, #7a1a05, #ff6a1a);
+    box-shadow: 0 0 18px #ff6a1a, 0 6px 0 rgba(0,0,0,.35); pointer-events: auto; }
+  #stunts { justify-content: flex-start; overflow-y: auto; padding: 18px 14px 30px; gap: 12px; touch-action: auto;
+    background: radial-gradient(circle at 50% -10%, #8a2a05 0%, #2a0d06 45%, #0b0503 100%); }
+  #stunts h2 { margin: 0; font-size: clamp(30px, 6vw, 54px); letter-spacing: 3px; text-shadow: 0 0 10px #ff6a1a, 0 0 28px #ff6a1a; }
+  #stuntTokens { color: #ffd84a; font-weight: 800; font-size: 20px; }
+  #stuntList { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; width: min(900px, 100%); }
+  button.stunt { font: inherit; color: #fff; cursor: pointer; border-radius: 16px; border: 2px solid #ffb11e; padding: 10px 8px;
+    background: linear-gradient(180deg, rgba(255,140,40,.35), rgba(255,80,20,.12)); display: flex; flex-direction: column; gap: 3px; align-items: center; }
+  button.stunt b { font-size: 26px; } button.stunt span { font-size: 13px; opacity: .85; } button.stunt em { font-style: normal; font-weight: 800; color: #ffd84a; }
+  button.stunt.done { border-color: #49d17d; background: linear-gradient(180deg, rgba(73,209,125,.3), rgba(73,209,125,.08)); }
+  button.stunt.locked { opacity: .45; cursor: default; border-color: rgba(255,255,255,.3); }
+  #settingsBtn { position: fixed; left: 14px; top: 14px; font: inherit; font-size: 20px; font-weight: 900; color: #fff; cursor: pointer;
+    padding: 10px 18px; border-radius: 16px; border: 3px solid #9fe8ff; background: linear-gradient(135deg, #10314a, #2f7fb5);
+    box-shadow: 0 0 14px #35c2ff, 0 6px 0 rgba(0,0,0,.35); pointer-events: auto; }
+  #settingsPanel { justify-content: flex-start; overflow-y: auto; touch-action: auto; z-index: 5; background: rgba(8,12,30,.94); }
+  #settingsPanel h2 { margin: 0; font-size: clamp(28px, 5vw, 46px); }
+  #settingsPanel h3 { margin: 6px 0 0; font-size: 20px; color: #9fe8ff; }
+  #keys { display: grid; grid-template-columns: auto auto; gap: 6px 18px; text-align: left; font-size: 18px; }
+  #keys b { background: rgba(255,255,255,.16); border-radius: 8px; padding: 2px 10px; text-align: center; }
+  .set { display: grid; grid-template-columns: 170px minmax(140px, 300px) 60px; gap: 12px; align-items: center; font-weight: 700; font-size: 18px; text-align: left; }
+  .set input[type=range] { width: 100%; touch-action: auto; }
+  .set input[type=checkbox] { width: 24px; height: 24px; }
+  .set em { font-style: normal; color: #ffd84a; text-align: right; }
+  #shopBtn { position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; font: inherit; font-size: 20px; font-weight: 900; color: #fff; cursor: pointer;
+    padding: 12px 20px; border-radius: 16px; border: 3px solid #7be07b; background: linear-gradient(135deg, #0d3b2a, #2fa36b);
+    box-shadow: 0 0 18px #3ddc84, 0 6px 0 rgba(0,0,0,.35); pointer-events: auto; }
+  #shop { justify-content: flex-start; overflow-y: auto; padding: 18px 14px 30px; gap: 12px; touch-action: auto;
+    background: radial-gradient(circle at 50% -10%, #17604a 0%, #0d2a24 45%, #05110f 100%); }
+  #shop h2 { margin: 0; font-size: clamp(30px, 6vw, 54px); letter-spacing: 3px; text-shadow: 0 0 10px #3ddc84, 0 0 28px #3ddc84; }
+  #shopTokens { color: #ffd84a; font-weight: 800; font-size: 22px; }
+  #shopParts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; width: min(1100px, 100%); }
+  #weatherInfo { font-size: 16px !important; color: #9fe8ff; min-height: 1em; }
+  #health { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+    background: rgba(10,10,30,.6); padding: 6px 12px; border-radius: 14px; font-weight: 800; font-size: 18px; pointer-events: none; }
+  #health i { display: block; width: min(34vw, 240px); height: 14px; border-radius: 7px; background: rgba(255,255,255,.2); overflow: hidden; }
+  #health b { display: block; height: 100%; width: 100%; background: #4fe07a; transition: width .2s; }
+  #health em { font-style: normal; min-width: 34px; text-align: right; }
+  .hidden { display: none !important; }
+  #warn { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; max-width: 60vw; z-index: 6; padding: 10px 14px;
+    background: #ffe27a; color: #332; border-radius: 12px; font-size: 15px; font-weight: 600; }
+  #touch { position: fixed; inset: auto 0 14px 0; display: flex; justify-content: space-between;
+    padding: 0 14px; pointer-events: none; }
+  #touch div { display: flex; gap: 10px; }
+  #touch button { pointer-events: auto; width: 68px; height: 68px; border-radius: 50%; border: 0;
+    font-size: 28px; background: rgba(255,255,255,.3); color: #fff; touch-action: none; }
+</style>
+</head>
+<body>
+<div id="hudLeft" class="hud hidden">
+  <div id="lap"></div><div id="place"></div><div id="time"></div><div id="damage"></div>
+</div>
+<div id="hudRight" class="hud hidden">
+  <div id="speed"></div><div id="coins"></div>
+</div>
+<div id="health" class="hidden"><span>❤️</span><i><b id="healthFill"></b></i><em id="healthNum">100</em></div>
+<div id="center"></div>
+
+<div id="startScreen" class="panel">
+  <h1 id="title">Racing Game</h1>
+  <p id="driver"></p>
+  <p id="courseLabel">Choose a course:</p>
+  <div id="courses" class="levels"></div>
+  <div id="weather" class="levels"></div>
+  <p id="weatherInfo"></p>
+  <button id="garageBtn" class="course">🔧 GARAGE: change your car</button>
+  <button id="dealerBtn">🏬 DEALERSHIP</button>
+  <button id="stuntBtn">🔥 STUNTS</button>
+  <button id="settingsBtn">⚙️ SETTINGS</button>
+  <button id="shopBtn">🛠️ PARTS SHOP</button>
+  <div id="stuntStart" class="levels hidden"><button id="stuntGo" class="big">START STUNT</button><button id="stuntBack" class="course">◀ BACK</button></div>
+  <p id="levelLabel">Choose a level to start:</p>
+  <div id="startBtn" class="levels">
+    <button class="big easy" data-level="easy">EASY</button>
+    <button class="big" data-level="medium">MEDIUM</button>
+    <button class="big hard" data-level="hard">HARD</button>
+  </div>
+  <p>⬅️ ➡️ steer &nbsp;·&nbsp; ⬆️ go &nbsp;·&nbsp; ⬇️ brake &nbsp;·&nbsp; SPACE jump &nbsp;·&nbsp; X drift &nbsp;·&nbsp; H horn &nbsp;·&nbsp; R reset &nbsp;·&nbsp; ESC exit</p>
+</div>
+
+<div id="stunts" class="panel hidden">
+  <h2>🔥 STUNT AREA</h2>
+  <div id="stuntTokens"></div>
+  <p>Fly through the rings of fire. Each stunt is harder and gives more tokens.</p>
+  <div id="stuntList"></div>
+  <button id="stuntsDone" class="big">DONE</button>
+</div>
+<div id="settingsPanel" class="panel hidden">
+  <h2>⚙️ SETTINGS</h2>
+  <h3>HOW TO DRIVE</h3>
+  <div id="keys">
+    <b>⬅️ ➡️ or A D</b><span>Steer</span>
+    <b>⬆️ or W</b><span>Go</span>
+    <b>⬇️ or S</b><span>Brake and reverse</span>
+    <b>SPACE</b><span>Jump</span>
+    <b>X</b><span>Drift. Hold it in a bend while you steer.</span>
+    <b>H</b><span>Horn</span>
+    <b>R</b><span>Reset: put the car back on the track</span>
+    <b>ESC</b><span>Escape: stop the race and go back</span>
+  </div>
+  <h3>GAME SETTINGS</h3>
+  <label class="set"><span>Steering sensitivity</span><input type="range" id="sSens" min="0.5" max="1.5" step="0.05"><em id="sSensNum"></em></label>
+  <label class="set"><span>Field of view (FOV)</span><input type="range" id="sFov" min="50" max="100" step="1"><em id="sFovNum"></em></label>
+  <label class="set"><span>Sound</span><input type="checkbox" id="sSound"><em></em></label>
+  <div class="levels"><button id="settingsReset" class="course">RESET</button><button id="settingsDone" class="big">DONE</button></div>
+</div>
+<div id="shop" class="panel hidden">
+  <h2>🛠️ PARTS SHOP</h2>
+  <div id="shopTokens"></div>
+  <p>Buy accessories for your car with race tokens. They stay on each car that you drive.</p>
+  <div id="shopParts"></div>
+  <button id="shopDone" class="big">DONE</button>
+</div>
+<div id="dealer" class="panel hidden">
+  <h2>🏬 DEALERSHIP</h2>
+  <div id="dealerTokens"></div>
+  <div id="dealerCars"></div>
+  <button id="dealerDone" class="big">DONE</button>
+</div>
+<div id="garage" class="panel hidden">
+  <div class="card">
+    <h2>🔧 Garage</h2>
+    <p id="garageTokens"></p>
+    <div id="garageShapes" class="levels"></div>
+    <div class="paint">
+      <label>Color <input type="color" id="gColor"></label>
+      <label>Stripe <input type="color" id="gStripe"></label>
+      <label>Wing <input type="checkbox" id="gSpoiler"></label>
+    </div>
+    <div id="garageStats"></div>
+    <label class="stat free"><span>Size</span><input type="range" id="gSize" min="0.5" max="2" step="0.1"></label>
+    <div class="levels">
+      <button id="garageReset" class="course">RESET</button>
+      <button id="garageDone" class="big">DONE</button>
+    </div>
+  </div>
+</div>
+
+<div id="results" class="panel hidden">
+  <h1 id="resultTitle"></h1>
+  <p id="resultInfo"></p>
+  <p id="resultTokens"></p>
+  <ol id="resultList"></ol>
+  <div class="levels"><button id="againBtn" class="big">RACE AGAIN</button><button id="nextStuntBtn" class="big hidden">NEXT STUNT ▶</button><button id="stuntMenuBtn" class="course hidden">🔥 STUNT LIST</button></div>
+</div>
+
+<div id="touch" class="hidden">
+  <div><button data-k="left">◀</button><button data-k="right">▶</button></div>
+  <div><button data-k="horn">📣</button><button data-k="drift">💨</button><button data-k="jump">⤴</button><button data-k="down">▼</button><button data-k="up">▲</button></div>
+</div>
+<canvas id="minimap" class="hidden"></canvas>
+<button id="exitBtn" class="hidden">✖ EXIT</button>
+<div id="warn" class="hidden"></div>
+
+<script>
+  // Record a mistake in settings.js so the game can tell the player about it.
+  window.addEventListener('error', function (e) {
+    if (e.filename && e.filename.indexOf('settings.js') !== -1) window.SETTINGS_ERROR = e.lineno || true;
+  });
+</script>
+<script type="module">
+  try {
+    window.THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js');
+    // The time in the address makes the browser load the newest files after each reload.
+    const load = (file) => new Promise((done) => {
+      const s = document.createElement('script');
+      s.src = file + '?t=' + Date.now();
+      s.onload = s.onerror = done;
+      document.body.appendChild(s);
+    });
+    await load('settings.js');
+    await load('game.js');
+  } catch (err) {
+    document.getElementById('driver').textContent =
+      'The 3D engine did not load. Check the internet connection, then reload the page.';
+    document.getElementById('startBtn').classList.add('hidden');
+  }
+</script>
+</body>
+</html>
